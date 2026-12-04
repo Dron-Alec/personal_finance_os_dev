@@ -6,6 +6,8 @@ import { buildNetWorthChartData, type GoalCurve } from "@/lib/build-net-worth-ch
 import { buildFilteredNetWorthSeries } from "@/lib/build-filtered-net-worth-series";
 import { toDateInputValue } from "@/lib/date-utils";
 import { formatCurrency, formatSignedCurrency } from "@/lib/format";
+import { toggleSelection } from "@/lib/toggle-selection";
+import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -87,22 +89,14 @@ export function NetWorthChartSection({
   const rangePct = rangeChange !== null && rangeStart ? (rangeChange / Math.abs(rangeStart)) * 100 : null;
   const rangeLabel = RANGE_PRESETS.find((r) => r.months === rangeMonths)?.label ?? "All";
 
+  // Collapsing back to "all" (null) keeps the line driven by the accurate
+  // nw_snapshots total, not a recomputed sum.
   function toggleAccount(id: number) {
-    setSelectedAccountIds((prevIds) => {
-      const current = prevIds ?? accounts.map((a) => a.id);
-      const next = current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
-      // Selecting every account collapses back to "all" (null) so it stays
-      // driven by the accurate nw_snapshots total, not a recomputed sum.
-      return next.length === accounts.length ? null : next;
-    });
+    setSelectedAccountIds((prevIds) => toggleSelection(prevIds, id, accounts.map((a) => a.id)));
   }
 
   function toggleGoal(id: number) {
-    setSelectedGoalIds((prevIds) => {
-      const current = prevIds ?? allGoals.map((g) => g.id);
-      const next = current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
-      return next.length === allGoals.length ? null : next;
-    });
+    setSelectedGoalIds((prevIds) => toggleSelection(prevIds, id, allGoals.map((g) => g.id)));
   }
 
   return (
@@ -154,50 +148,40 @@ export function NetWorthChartSection({
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           {accounts.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button
-                type="button"
-                size="xs"
-                variant={allSelected ? "secondary" : "outline"}
-                onClick={() => setSelectedAccountIds(null)}
-              >
-                All accounts
-              </Button>
+            <FilterRow label="Accounts">
+              <Chip selected={allSelected} onClick={() => setSelectedAccountIds(null)}>
+                All
+              </Chip>
               {accounts.map((a) => (
-                <Button
-                  key={a.id}
-                  type="button"
-                  size="xs"
-                  variant={activeIds.includes(a.id) ? "secondary" : "outline"}
-                  onClick={() => toggleAccount(a.id)}
-                >
+                <Chip key={a.id} selected={!allSelected && activeIds.includes(a.id)} onClick={() => toggleAccount(a.id)}>
                   {a.name}
-                </Button>
+                </Chip>
               ))}
-            </div>
+            </FilterRow>
           )}
-          {allSelected && allGoals.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button
-                type="button"
-                size="xs"
-                variant={goalsVisible ? "secondary" : "outline"}
-                onClick={() => setSelectedGoalIds(null)}
-              >
-                All goals
-              </Button>
-              {allGoals.map((g) => (
-                <Button
-                  key={g.id}
-                  type="button"
-                  size="xs"
-                  variant={activeGoalIds.includes(g.id) ? "secondary" : "outline"}
-                  onClick={() => toggleGoal(g.id)}
-                >
-                  {g.name}
-                </Button>
-              ))}
-            </div>
+          {allGoals.length > 0 && (
+            <FilterRow label="Goals">
+              {allSelected ? (
+                <>
+                  <Chip selected={goalsVisible} onClick={() => setSelectedGoalIds(null)}>
+                    All
+                  </Chip>
+                  {allGoals.map((g) => (
+                    <Chip
+                      key={g.id}
+                      selected={!goalsVisible && activeGoalIds.includes(g.id)}
+                      onClick={() => toggleGoal(g.id)}
+                    >
+                      {g.name}
+                    </Chip>
+                  ))}
+                </>
+              ) : (
+                <span className="text-xs text-muted-foreground">
+                  Goals compare against total net worth. Select All accounts to show them.
+                </span>
+              )}
+            </FilterRow>
           )}
           <NetWorthChart
             data={data}
@@ -208,5 +192,23 @@ export function NetWorthChartSection({
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function FilterRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="w-16 shrink-0 text-xs font-medium text-muted-foreground">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+function Chip({ selected, onClick, children }: { selected: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <Button type="button" size="xs" variant={selected ? "default" : "outline"} aria-pressed={selected} onClick={onClick}>
+      {selected && <Check />}
+      {children}
+    </Button>
   );
 }
