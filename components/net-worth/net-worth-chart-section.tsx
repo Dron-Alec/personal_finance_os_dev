@@ -55,7 +55,6 @@ export function NetWorthChartSection({
   }, [allSelected, activeIds, snapshots, history]);
 
   const latest = filteredSeries.at(-1);
-  const prev = filteredSeries.at(-2);
 
   // Goal overlays are scoped to *total* net worth — showing them against a
   // filtered subset would compare apples to oranges, so they only render
@@ -79,6 +78,14 @@ export function NetWorthChartSection({
     const cutoffStr = toDateInputValue(cutoff);
     return rawData.filter((r) => r.date >= cutoffStr);
   }, [rawData, rangeMonths]);
+
+  // KPI follows the chart: change from the first to last point in the visible range.
+  const inRange = data.filter((r) => r.netWorth !== null);
+  const rangeStart = inRange.at(0)?.netWorth ?? null;
+  const rangeEnd = inRange.at(-1)?.netWorth ?? null;
+  const rangeChange = inRange.length > 1 && rangeStart !== null && rangeEnd !== null ? rangeEnd - rangeStart : null;
+  const rangePct = rangeChange !== null && rangeStart ? (rangeChange / Math.abs(rangeStart)) * 100 : null;
+  const rangeLabel = RANGE_PRESETS.find((r) => r.months === rangeMonths)?.label ?? "All";
 
   function toggleAccount(id: number) {
     setSelectedAccountIds((prevIds) => {
@@ -107,11 +114,19 @@ export function NetWorthChartSection({
             <CardTitle className="text-2xl">{formatCurrency(latest?.value ?? 0, 0)}</CardTitle>
           </CardHeader>
         </Card>
-        {prev && latest && (
+        {rangeChange !== null && (
           <Card>
             <CardHeader>
-              <CardDescription>Δ Since Last Entry</CardDescription>
-              <CardTitle className="text-2xl">{formatSignedCurrency(latest.value - prev.value, 0)}</CardTitle>
+              <CardDescription>Change ({rangeLabel === "All" ? "all time" : `last ${rangeLabel}`})</CardDescription>
+              <CardTitle className="text-2xl">
+                {formatSignedCurrency(rangeChange, 0)}
+                {rangePct !== null && (
+                  <span className="ml-2 text-sm font-normal text-muted-foreground">
+                    {rangePct >= 0 ? "+" : ""}
+                    {rangePct.toFixed(1)}%
+                  </span>
+                )}
+              </CardTitle>
             </CardHeader>
           </Card>
         )}

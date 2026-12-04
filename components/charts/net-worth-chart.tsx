@@ -1,7 +1,8 @@
 "use client";
 
+import { useMemo } from "react";
+import { format } from "date-fns";
 import {
-  Area,
   CartesianGrid,
   ComposedChart,
   Legend,
@@ -12,8 +13,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { formatCurrency } from "@/lib/format";
-import { AXIS_COLOR, CATEGORICAL_PALETTE, GRID_COLOR } from "@/lib/chart-colors";
+import { formatCompactCurrency, formatCurrency } from "@/lib/format";
+import { parseLocalDate } from "@/lib/date-utils";
+import { AXIS_COLOR, BASELINE_COLOR, CATEGORICAL_PALETTE, GRID_COLOR } from "@/lib/chart-colors";
 
 export type NetWorthPoint = {
   date: string; // YYYY-MM-DD
@@ -44,32 +46,55 @@ export function NetWorthChart({
   goalSeries?: GoalSeries[];
   seriesName?: string;
 }) {
+  // Real time scale so irregular snapshot dates are spaced by actual elapsed time.
+  const rows = useMemo(() => data.map((d) => ({ ...d, ts: parseLocalDate(d.date).getTime() })), [data]);
+  const values = data.map((d) => d.netWorth).filter((v): v is number => v !== null);
+  const crossesZero = values.length > 0 && Math.min(...values) < 0 && Math.max(...values) > 0;
+  const showLegend = goalSeries.length + goalLines.length > 0;
+
   return (
     <ResponsiveContainer width="100%" height={380}>
-      <ComposedChart data={data} margin={{ top: 8, right: 16, left: 8, bottom: 8 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke={GRID_COLOR} vertical={false} />
-        <XAxis dataKey="label" stroke={AXIS_COLOR} fontSize={12} tickLine={false} />
-        <YAxis
+      <ComposedChart data={rows} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+        <CartesianGrid stroke={GRID_COLOR} vertical={false} />
+        <XAxis
+          dataKey="ts"
+          type="number"
+          scale="time"
+          domain={["dataMin", "dataMax"]}
+          tickFormatter={(ts) => format(new Date(ts), "MMM yyyy")}
           stroke={AXIS_COLOR}
           fontSize={12}
           tickLine={false}
-          tickFormatter={(v) => formatCurrency(Number(v), 0)}
-          width={80}
+          axisLine={false}
+          minTickGap={24}
+        />
+        {/* Fit the axis to what's visible (not pinned to $0) so filters and
+            date ranges rescale it. */}
+        <YAxis
+          domain={["auto", "auto"]}
+          stroke={AXIS_COLOR}
+          fontSize={12}
+          tickLine={false}
+          axisLine={false}
+          tickFormatter={(v) => formatCompactCurrency(Number(v))}
+          width={64}
         />
         <Tooltip
-          formatter={(value) => formatCurrency(Number(value), 2)}
+          labelFormatter={(ts) => format(new Date(Number(ts)), "MMM d, yyyy")}
+          formatter={(value) => formatCurrency(Number(value), 0)}
           contentStyle={{ borderRadius: 8, fontSize: 13 }}
+          cursor={{ stroke: AXIS_COLOR, strokeDasharray: "3 3" }}
         />
-        <Legend />
-        <Area
+        {showLegend && <Legend iconType="plainline" wrapperStyle={{ fontSize: 12 }} />}
+        {crossesZero && <ReferenceLine y={0} stroke={BASELINE_COLOR} />}
+        <Line
           type="monotone"
           dataKey="netWorth"
           name={seriesName}
           stroke={NET_WORTH_COLOR}
-          fill={NET_WORTH_COLOR}
-          fillOpacity={0.12}
-          strokeWidth={2.5}
-          dot={{ r: 3 }}
+          strokeWidth={2}
+          dot={false}
+          activeDot={{ r: 4 }}
           connectNulls
         />
         {goalSeries.map((g) => (
@@ -82,6 +107,7 @@ export function NetWorthChart({
             strokeWidth={1.5}
             strokeDasharray="4 3"
             dot={false}
+            activeDot={false}
             connectNulls
           />
         ))}
@@ -89,10 +115,11 @@ export function NetWorthChart({
           <ReferenceLine
             key={g.id}
             y={g.targetAmount}
+            ifOverflow="extendDomain"
             stroke={g.color}
             strokeDasharray="3 3"
             strokeWidth={1.5}
-            label={{ value: g.name, position: "insideTopRight", fontSize: 11, fill: g.color }}
+            label={{ value: g.name, position: "insideTopRight", fontSize: 11, fill: AXIS_COLOR }}
           />
         ))}
       </ComposedChart>
